@@ -44,6 +44,24 @@ This installs **Claude Code** on your computer, along with the tools it needs
 
 The installer is safe to run more than once — it skips anything you already have.
 
+**macOS note:** Claude Code requires **macOS 13 (Ventura) or newer**. The
+installer checks this first and stops with a clear message on older versions.
+
+### Optional: also install the Claude Desktop app
+
+Claude Desktop is the separate point-and-click app. To install it alongside
+Claude Code, add `--desktop` (macOS) or `-Desktop` (Windows):
+
+```bash
+# macOS
+curl -fsSL https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.sh | bash -s -- --desktop
+```
+
+```powershell
+# Windows
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.ps1))) -Desktop
+```
+
 ## Signing in (first run)
 
 The first time you type `claude`, it asks you to **sign in**. Just follow the
@@ -64,3 +82,15 @@ on-screen prompt to log in with your Claude account or API key.
   The script will print manual download links for Node.js and Git.
 - **macOS: "Do not run as root"** → don't put `sudo` in front of the command;
   run it exactly as shown above.
+- **Want to preview without changing anything?** Add a dry-run flag — it prints
+  every step it *would* run, but installs nothing:
+
+  ```bash
+  # macOS
+  curl -fsSL https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.sh | bash -s -- --dry-run
+  ```
+
+  ```powershell
+  # Windows
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.ps1))) -DryRun
+  ```

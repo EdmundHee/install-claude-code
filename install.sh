@@ -6,16 +6,35 @@
 #   curl -fsSL https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.sh | bash
 #
 # Installs: Homebrew (if missing) -> Node.js + Git (via Homebrew) -> Claude Code (native installer).
+# Optionally installs the Claude Desktop GUI app (opt-in, see below).
 # Ensures brew, node, npm, git and claude are on PATH for new terminals.
 # Idempotent and non-interactive: safe to re-run; never prompts on stdin.
 #
+# Requires macOS 13.0 (Ventura) or newer.
+#
 # Dry run (prints what it WOULD do, changes nothing):
 #   DRY_RUN=1 bash install.sh
-#   curl -fsSL <url>/install.sh | DRY_RUN=1 bash
+#   bash install.sh --dry-run
+#   curl -fsSL <url>/install.sh | bash -s -- --dry-run
+#
+# Also install the Claude Desktop app:
+#   INSTALL_DESKTOP=1 bash install.sh
+#   bash install.sh --desktop
+#   curl -fsSL <url>/install.sh | bash -s -- --desktop
 
 set -euo pipefail
 
 DRY_RUN="${DRY_RUN:-0}"
+INSTALL_DESKTOP="${INSTALL_DESKTOP:-0}"
+
+# CLI flags (work alongside the env vars above, friendlier for curl | bash).
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --desktop) INSTALL_DESKTOP=1 ;;
+    *) ;;
+  esac
+done
 
 # ----- pretty output -----------------------------------------------------------
 BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
@@ -51,10 +70,26 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-info "Starting Claude Code setup for macOS."
+# ----- macOS version gate (Claude Code requires macOS 13.0+) --------------------
+MACOS_VERSION="$(sw_vers -productVersion 2>/dev/null || echo 0)"
+MACOS_MAJOR="$(printf '%s' "$MACOS_VERSION" | cut -d. -f1)"
+if [ "${MACOS_MAJOR:-0}" -lt 13 ]; then
+  err "Claude Code requires macOS 13.0 (Ventura) or newer."
+  err "Detected macOS $MACOS_VERSION. Please update macOS, then re-run this installer."
+  exit 1
+fi
+
+# ----- chip (informational only — both architectures are supported) ------------
+case "$(uname -m)" in
+  arm64)  CHIP="Apple Silicon (arm64)" ;;
+  x86_64) CHIP="Intel (x86_64)" ;;
+  *)      CHIP="$(uname -m)" ;;
+esac
+
+info "Starting Claude Code setup for macOS $MACOS_VERSION on $CHIP."
 
 # ----- 1. Homebrew -------------------------------------------------------------
-step "[1/5] Homebrew"
+step "[1/6] Homebrew"
 if command -v brew >/dev/null 2>&1; then
   info "Homebrew already installed: $(command -v brew)"
 else
@@ -81,7 +116,7 @@ fi
 [ -x "$BREW_BIN" ] && eval "$("$BREW_BIN" shellenv)"
 
 # ----- 2. Node.js --------------------------------------------------------------
-step "[2/5] Node.js"
+step "[2/6] Node.js"
 if command -v node >/dev/null 2>&1; then
   info "Node.js already installed: $(node --version)"
 else
@@ -90,7 +125,7 @@ else
 fi
 
 # ----- 3. Git ------------------------------------------------------------------
-step "[3/5] Git"
+step "[3/6] Git"
 if command -v git >/dev/null 2>&1; then
   info "Git already installed: $(git --version)"
 else
@@ -99,7 +134,7 @@ else
 fi
 
 # ----- 4. Claude Code (native installer) ---------------------------------------
-step "[4/5] Claude Code"
+step "[4/6] Claude Code"
 if command -v claude >/dev/null 2>&1; then
   info "Claude Code already installed: $(command -v claude)"
 else
@@ -110,7 +145,7 @@ fi
 export PATH="$HOME/.local/bin:$PATH"
 
 # ----- 5. PATH persistence -----------------------------------------------------
-step "[5/5] PATH setup"
+step "[5/6] PATH setup"
 # Pick the profile for the user's login shell.
 case "${SHELL:-}" in
   */bash) PROFILE="$HOME/.bashrc" ;;
@@ -131,6 +166,19 @@ else
   info "Adding PATH block to $PROFILE"
   touch "$PROFILE"
   printf '\n%s\n' "$PATH_BLOCK" >> "$PROFILE"
+fi
+
+# ----- 6. Claude Desktop (opt-in) ----------------------------------------------
+step "[6/6] Claude Desktop"
+if [ "$INSTALL_DESKTOP" != "1" ]; then
+  info "Skipping Claude Desktop (set INSTALL_DESKTOP=1 or pass --desktop to install)."
+elif [ -d "/Applications/Claude.app" ]; then
+  info "Claude Desktop already installed: /Applications/Claude.app"
+elif command -v brew >/dev/null 2>&1 || [ -x "$BREW_BIN" ]; then
+  info "Installing Claude Desktop via Homebrew cask..."
+  run 'brew install --cask claude'
+else
+  warn "Homebrew not available; cannot install Claude Desktop. Skipping."
 fi
 
 # ----- verify ------------------------------------------------------------------
