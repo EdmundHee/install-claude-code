@@ -5,16 +5,30 @@
 #   irm https://raw.githubusercontent.com/edmundhee/install-claude-code/main/install.ps1 | iex
 #
 # Installs: Git + Node.js LTS (via winget) -> Claude Code (native installer).
+# Optionally installs the Claude Desktop GUI app (opt-in, see below).
 # Ensures git, node, npm and claude are on PATH for new terminals.
 # Idempotent and non-interactive: safe to re-run; never prompts.
 #
 # Dry run (prints what it WOULD do, changes nothing):
 #   $env:DRY_RUN=1; irm <url>/install.ps1 | iex
-#   $env:DRY_RUN=1; powershell -ExecutionPolicy Bypass -File .\install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+#   & ([scriptblock]::Create((irm <url>/install.ps1))) -DryRun
+#
+# Also install the Claude Desktop app:
+#   $env:INSTALL_DESKTOP=1; irm <url>/install.ps1 | iex
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Desktop
+#   & ([scriptblock]::Create((irm <url>/install.ps1))) -Desktop
+
+param(
+    [switch]$DryRun,
+    [switch]$Desktop
+)
 
 $ErrorActionPreference = 'Stop'
 
-$DryRun = ($env:DRY_RUN -eq '1')
+# CLI switches work alongside the env vars (env vars suit the irm | iex pipe).
+$DryRun         = $DryRun.IsPresent  -or ($env:DRY_RUN -eq '1')
+$InstallDesktop = $Desktop.IsPresent -or ($env:INSTALL_DESKTOP -eq '1')
 
 function Write-Step { param($m) Write-Host "`n$m" -ForegroundColor Cyan }
 function Write-Info { param($m) Write-Host "==> $m" -ForegroundColor Green }
@@ -39,8 +53,16 @@ if ($DryRun) {
 
 Write-Info "Starting Claude Code setup for Windows."
 
+# ----- OS version + arch (Claude Code needs Windows 10 1809+; both archs OK) ----
+$osVersion = [Environment]::OSVersion.Version
+$arch      = $env:PROCESSOR_ARCHITECTURE
+Write-Info "Detected Windows $($osVersion.Major).$($osVersion.Minor) build $($osVersion.Build) on $arch."
+if ($osVersion.Build -lt 17763) {
+    Write-Warn "Claude Code recommends Windows 10 build 17763 (1809) or newer. Install may fail on older builds."
+}
+
 # ----- 1. Preflight: winget ----------------------------------------------------
-Write-Step "[1/5] Checking prerequisites (winget)"
+Write-Step "[1/6] Checking prerequisites (winget)"
 if (-not (Test-Command winget)) {
     Write-Err "'winget' was not found on this PC (it may be old Windows or blocked by policy)."
     Write-Err "Please install these manually, then re-run this script:"
@@ -54,7 +76,7 @@ Write-Info "winget found."
 $wingetArgs = '--silent --accept-package-agreements --accept-source-agreements --source winget'
 
 # ----- 2. Git ------------------------------------------------------------------
-Write-Step "[2/5] Git"
+Write-Step "[2/6] Git"
 if (Test-Command git) {
     Write-Info "Git already installed: $(git --version)"
 } else {
@@ -63,7 +85,7 @@ if (Test-Command git) {
 }
 
 # ----- 3. Node.js --------------------------------------------------------------
-Write-Step "[3/5] Node.js"
+Write-Step "[3/6] Node.js"
 if (Test-Command node) {
     Write-Info "Node.js already installed: $(node --version)"
 } else {
@@ -72,7 +94,7 @@ if (Test-Command node) {
 }
 
 # ----- 4. Claude Code (native installer) ---------------------------------------
-Write-Step "[4/5] Claude Code"
+Write-Step "[4/6] Claude Code"
 if (Test-Command claude) {
     Write-Info "Claude Code already installed."
 } else {
@@ -81,7 +103,7 @@ if (Test-Command claude) {
 }
 
 # ----- 5. PATH persistence -----------------------------------------------------
-Write-Step "[5/5] PATH setup"
+Write-Step "[5/6] PATH setup"
 
 function Add-ToUserPath {
     param([string]$Dir)
@@ -120,6 +142,17 @@ if (Test-Command npm) {
 $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 $userPath    = [Environment]::GetEnvironmentVariable('Path', 'User')
 $env:Path    = ($machinePath, $userPath, $env:Path -join ';')
+
+# ----- 6. Claude Desktop (opt-in) ----------------------------------------------
+Write-Step "[6/6] Claude Desktop"
+if (-not $InstallDesktop) {
+    Write-Info "Skipping Claude Desktop (set `$env:INSTALL_DESKTOP=1 or pass -Desktop to install)."
+} elseif (Test-Path (Join-Path $env:LOCALAPPDATA 'AnthropicClaude')) {
+    Write-Info "Claude Desktop already installed."
+} else {
+    Write-Info "Installing Claude Desktop via winget..."
+    Invoke-Step "winget install --id Anthropic.Claude -e $wingetArgs"
+}
 
 # ----- verify ------------------------------------------------------------------
 Write-Step "Verifying installation"
